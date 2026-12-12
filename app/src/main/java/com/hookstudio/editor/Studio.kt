@@ -31,7 +31,7 @@ object Studio {
         val file = AtomicFile(File(context.filesDir,"studio.json"))
         scope.launch {
             val gson = Gson()
-            if (file.exists()) {
+            if (file.baseFile.exists() || File(file.baseFile.path+".bak").exists()) {
                 try {
                     state.value = gson.fromJson(String(file.readFully()), Session::class.java).recover()
                 } catch (e: Exception) {

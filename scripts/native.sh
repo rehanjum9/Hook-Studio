@@ -37,7 +37,7 @@ for abi in "${@:-arm64-v8a}"; do (
     --extra-ldflags="-pie -Wl,-z,max-page-size=16384" --enable-pic --disable-x86asm \
     --disable-autodetect --enable-zlib --enable-gpl --enable-libx264 --disable-debug \
     --disable-doc --disable-network --disable-everything --disable-ffplay --disable-ffprobe \
-    --enable-protocol=file,pipe --enable-demuxer=mov,matroska,apng,image2,png_pipe \
+    --enable-protocol=file,pipe --enable-demuxer=mov,matroska,apng,image2,image_png_pipe \
     --enable-decoder=h264,hevc,vp8,vp9,mpeg4,aac,mp3,opus,vorbis,png,apng,pcm_s16le,prores,mjpeg \
     --enable-parser=h264,hevc,vp8,vp9,mpeg4video,aac,mpegaudio,opus,vorbis,png,mjpeg \
     --enable-encoder=libx264,aac,png,wrapped_avframe,pcm_s16le \
