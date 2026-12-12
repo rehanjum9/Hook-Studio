@@ -1,6 +1,8 @@
 package com.hookstudio.editor
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -38,12 +40,50 @@ class DeviceTest {
         val r = MediaMetadataRetriever()
         try {
             r.setDataSource(target.path)
-            Assert.assertEquals(
-                "12000",
-                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION),
+            // Android may include one AAC packet of encoder delay in movie duration.
+            val duration =
+                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+            Assert.assertTrue(
+                "Movie duration $duration ms",
+                kotlin.math.abs(duration - 12000L) <= 22,
             )
         } finally {
             r.release()
+        }
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(target.path)
+            val tracks =
+                (0 until extractor.trackCount).map {
+                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
+                }
+            Assert.assertTrue("Missing AAC", "audio/mp4a-latm" in tracks)
+            extractor.selectTrack(tracks.indexOf("video/avc"))
+            val times = mutableListOf<Long>()
+            while (extractor.sampleTime >= 0) {
+                times.add(extractor.sampleTime)
+                if (!extractor.advance()) break
+            }
+            // AVC may use B-frames. Inspect presentation order, not decode order.
+            times.sort()
+            Assert.assertEquals("Video samples", 360, times.size)
+            Assert.assertTrue("Video start ${times.first()} us", times.first() in 0..33334L)
+            times.forEachIndexed { i, time ->
+                Assert.assertEquals(
+                    "Frame $i",
+                    i * 1_000_000.0 / 30,
+                    (time - times.first()).toDouble(),
+                    2.0,
+                )
+            }
+            Assert.assertEquals("Freeze frame count", 240, times.drop(120).size)
+            Assert.assertEquals(
+                "Freeze starts at 4 seconds",
+                4_000_000L,
+                times[120] - times.first(),
+            )
+        } finally {
+            extractor.release()
         }
     }
 
