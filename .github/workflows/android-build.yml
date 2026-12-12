@@ -22,12 +22,21 @@ jobs:
       - uses: actions/cache@v4
         id: native
         with:
-          path: app/src/main/jniLibs
+          path: |
+            app/src/main/jniLibs
+            build/native/*.tar.*
           key: native-r27c-${{ hashFiles('scripts/native.sh') }}
       - if: steps.native.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" scripts/native.sh arm64-v8a x86_64 2>&1 | tee native.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-source
+          path: |
+            build/native/*.tar.*
+            scripts/native.sh
+            app/src/main/assets/licenses/
       - name: Test, lint and assemble
         run: |
           set -o pipefail
@@ -45,3 +54,21 @@ jobs:
           path: |
             *.log
             app/build/reports/
+      - name: Enable KVM for manual device checks
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          api-level: 32
+          arch: x86_64
+          disable-animations: true
+          script: ./gradlew connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: emulator-reports
+          path: app/build/reports/androidTests/

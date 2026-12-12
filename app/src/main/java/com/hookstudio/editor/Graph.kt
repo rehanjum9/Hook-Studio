@@ -32,7 +32,7 @@ object Graph {
         else "scale=$w:$h:force_original_aspect_ratio=increase:force_divisible_by=2,crop=$w:$h"
         // Trim on input PTS before padding. No post-cut frame reaches the rate converter.
         val base = if(preview) "color=c=0x394252:s=${w}x$h:r=$fps:d=8"
-            else "[0:v:0]trim=duration=${clip.length/1000.0},$fit,setsar=1,tpad=stop_mode=clone:stop_duration=9,fps=$fps:start_time=0:round=down"
+            else "[0:v:0]trim=duration=${clip.length/1000.0},$fit,setsar=1,tpad=stop_mode=clone:stop_duration=9,fps=$fps:start_time=0:round=down,trim=end_frame=$frames,tpad=stop_mode=clone:stop=${8*fps}"
         val (ow,oh) = overlaySize(p,w,h)
         require(ow.toLong()*oh<=16777216) { "Reduce overlay scale" }
         val graph = mutableListOf(
