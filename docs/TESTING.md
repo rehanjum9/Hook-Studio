@@ -4,7 +4,7 @@ Use the [build instructions](BUILD.md). Set MEDIA_TESTS=1 so the FFmpeg tests ru
 
 SessionTest checks minimum/maximum duration, rounding, drag conversion, clamping, preset validation, serialized state, snapshots, job ordering and recovery, retry limits, dimensions, unique names and the automatic next selection.
 
-MediaTest invokes the app's Kotlin argument builder against host FFmpeg. The generated source switches from red to blue to white. A 1–4 second hook must end on blue. Every one of the following 240 frames at 30 FPS is checked away from the overlay and at its center. The tests exercise keyed green, partially transparent animated PNG, hold and loop, 440 and 880 Hz tones, silence, AVC/AAC track identity, frame count, dimensions and duration. Host testing does not prove Android codec availability.
+MediaTest invokes the app's Kotlin argument builder against host FFmpeg. The generated source switches from red to blue to white. A 1–4 second hook must end on blue. Every one of the following 240 frames at 30 FPS is checked away from the overlay and at its center. The tests exercise keyed green, partially transparent animated PNG, hold and loop, 440 and 880 Hz tones, silence, AVC/AAC track identity, frame count, dimensions and duration. A separate silent variable-frame-rate fixture has a deliberately sparse region near the seek and turns white at the exclusive end. Its 3.1 second hook is exercised at 24, 25 and 60 fps. Host testing does not prove Android codec availability.
 
 ### Android checks
 
@@ -12,7 +12,7 @@ For a clean emulator use API 32 x86_64. Connect it with adb and run:
 
     ./gradlew connectedDebugAndroidTest
 
-The manual Actions workflow provisions an emulator. DeviceTest uses the packaged binary and generated test fixtures under app/src/androidTest/assets. It exercises native inspection, composition, Android metadata reading, timeline gestures, selection length, paused queue advance, a settings change, foreground processing and a scoped-storage round trip. Use a disposable session. The test sets temporary session data and removes its own Gallery export. It does not drive the system document picker. On other API levels grant notifications or legacy storage access if prompted.
+The manual Actions workflow provisions an emulator. DeviceTest uses the packaged binary and generated test fixtures under app/src/androidTest/assets. It exercises native inspection, composition, Android metadata reading, timeline gestures, selection length, paused queue advance, a settings change, foreground processing and a scoped-storage round trip. Use a disposable session. The test sets temporary session data and removes its own Gallery export. The video test checks all 360 AVC presentation timestamps independently of overall movie metadata. For the 4-second sample it requires 120 hook samples and 240 subsequent samples at 30 fps. Android movie metadata may include one AAC packet (1024 samples at 48 kHz, about 21.3 ms). It does not drive the system document picker. On other API levels grant notifications or legacy storage access if prompted.
 
 ### Physical device checklist
 
