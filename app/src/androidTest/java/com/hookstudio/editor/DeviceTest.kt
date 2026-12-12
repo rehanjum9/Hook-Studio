@@ -3,14 +3,13 @@ package com.hookstudio.editor
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import androidx.test.filters.SdkSuppress
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeout
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.*
 
 class DeviceTest {
@@ -49,8 +48,8 @@ class DeviceTest {
     }
 
     @Test
-    @SdkSuppress(minSdkVersion = 29)
     fun exportServicePublishesReadableGalleryVideo() = runBlocking {
+        Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
         withTimeout(10000) { Studio.ready.first { it } }
         val before = Studio.state.value
         val ctx = compose.activity
@@ -61,9 +60,10 @@ class DeviceTest {
         try {
             Studio.edit { Session(jobs = listOf(job)) }
             ExportService.start(ctx)
-            val result = withTimeout(120000) {
-                Studio.state.first { !it.jobs.single().status.pending }.jobs.single()
-            }
+            val result =
+                withTimeout(120000) {
+                    Studio.state.first { !it.jobs.single().status.pending }.jobs.single()
+                }
             Assert.assertEquals(result.error, Status.Completed, result.status)
             val uri = Uri.parse(result.uri)
             try {

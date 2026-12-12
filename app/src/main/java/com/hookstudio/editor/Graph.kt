@@ -58,12 +58,12 @@ object Graph {
         val base =
             if (preview) "color=c=0x394252:s=${w}x$h:r=$fps:d=8"
             else
-                "[0:v:0]trim=duration=${clip.length/1000.0},$fit,setsar=1,tpad=stop_mode=clone:stop_duration=9,fps=$fps:start_time=0:round=down,trim=end_frame=$frames,tpad=stop_mode=clone:stop=${8*fps}"
+                "[0:v:0]trim=end=${clip.length/1000.0},$fit,setsar=1,tpad=stop_mode=clone:stop_duration=9,fps=$fps:start_time=0:round=down,trim=end_frame=$frames,tpad=stop_mode=clone:stop=${8*fps}"
         val (ow, oh) = overlaySize(p, w, h)
         require(ow.toLong() * oh <= 16777216) { "Reduce overlay scale" }
         val graph =
             mutableListOf(
-                "$base,trim=end_frame=$total,setpts=N/($fps*TB),format=yuv420p[bg]",
+                "$base,trim=end_frame=$total,setpts=N,format=yuv420p[bg]",
                 "[$overlay:v:0]trim=duration=8,setpts=PTS-STARTPTS,format=rgba${key(p)},scale=$ow:$oh,setsar=1," +
                     "colorchannelmixer=aa=${p.opacity},format=yuva420p,setpts=PTS+$sec/TB[fg]",
                 "[bg][fg]overlay=x=(W-w)*${p.x}:y=(H-h)*${p.y}:enable='gte(n,$frames)':eof_action=repeat:shortest=0,format=yuv420p[v]",
@@ -116,6 +116,11 @@ object Graph {
             listOf("-filter_complex", graph.joinToString(";"), "-map", "[v]", "-map", "[a]") +
             codec +
             listOf(
+                // tpad may emit a final clone with duration 0. The muxer needs one full tick.
+                "-r",
+                fps.toString(),
+                "-fps_mode",
+                "cfr",
                 "-c:a",
                 "aac",
                 "-b:a",

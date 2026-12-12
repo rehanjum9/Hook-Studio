@@ -21,7 +21,7 @@ jobs:
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0" "ndk;27.2.12479018"
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: native
         with:
           path: |
@@ -32,6 +32,13 @@ jobs:
         run: |
           set -o pipefail
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" scripts/native.sh arm64-v8a x86_64 2>&1 | tee native.log
+      - if: steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            app/src/main/jniLibs
+            build/native/*.tar.*
+          key: native-r27c-${{ hashFiles('scripts/native.sh') }}
       - uses: actions/upload-artifact@v4
         with:
           name: native-source

@@ -164,4 +164,82 @@ class MediaTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun variableRateBoundaryAndSilentTracks() {
+        Assume.assumeTrue(System.getenv("MEDIA_TESTS") == "1")
+        val dir = Files.createTempDirectory("vfr").toFile()
+        try {
+            // First input frame after the seek is late. White begins exactly at the exclusive
+            // end. At 25 fps a 3.1 s selection rounds up by half a frame.
+            val input = File(dir, "vfr.mp4").path
+            run(
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=blue:s=64x64:r=60:d=5,drawbox=c=white:t=fill:enable='gte(t,4.2)',select='if(lt(t,2),not(mod(n,30)),1)'",
+                "-fps_mode",
+                "vfr",
+                "-an",
+                "-c:v",
+                "libx264",
+                input,
+            )
+            val m = Media(input, "vfr", 5000, 64, 64, false)
+            val clip = Clip(m, start = 1100, length = 3100)
+            val preset = Preset(m, "hidden", opacity = 0f)
+            for ((rate, count) in listOf(24 to 74, 25 to 78, 60 to 186)) {
+                val output = File(dir, "out$rate.mp4").path
+                val job = Export(clip, preset, Options(size = 64, aspect = "1:1", fps = rate))
+                run("ffmpeg", *Graph.command(job, output).toTypedArray())
+                val bytes =
+                    run(
+                        "ffmpeg",
+                        "-loglevel",
+                        "error",
+                        "-i",
+                        output,
+                        "-vf",
+                        "scale=1:1",
+                        "-pix_fmt",
+                        "rgb24",
+                        "-f",
+                        "rawvideo",
+                        "-",
+                    )
+                check(bytes.size == (count + 8 * rate) * 3) {
+                    "Wrong frame count at $rate: ${bytes.size/3}"
+                }
+                for (frame in count - 1 until count + 8 * rate) {
+                    check(
+                        (bytes[frame * 3].toInt() and 255) < 25 &&
+                            (bytes[frame * 3 + 2].toInt() and 255) > 200
+                    ) {
+                        "Post-cut frame at $frame for $rate FPS"
+                    }
+                }
+                val audio =
+                    run(
+                        "ffmpeg",
+                        "-loglevel",
+                        "error",
+                        "-i",
+                        output,
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "48000",
+                        "-f",
+                        "s16le",
+                        "-",
+                    )
+                check(audio.size >= 11 * 96000 && audio.all { it.toInt() == 0 })
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
