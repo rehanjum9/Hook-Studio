@@ -34,13 +34,13 @@ for abi in "${@:-arm64-v8a}"; do (
   cd ../ffmpeg-*
   ./configure --enable-cross-compile --arch="$arch" --target-os=android --cc="$CC" \
     --ar=llvm-ar --ranlib=llvm-ranlib --strip=llvm-strip --nm=llvm-nm --pkg-config=pkg-config \
-    --extra-ldflags="-pie -Wl,-z,max-page-size=16384" --enable-pic --disable-x86asm \
-    --disable-autodetect --enable-zlib --enable-gpl --enable-libx264 --disable-debug \
+    --extra-libs="-landroid -llog -lmediandk" --extra-ldflags="-pie -Wl,-z,max-page-size=16384" --enable-pic --disable-x86asm \
+    --disable-autodetect --enable-zlib --enable-jni --enable-mediacodec --enable-gpl --enable-libx264 --disable-debug \
     --disable-doc --disable-network --disable-everything --disable-ffplay --disable-ffprobe \
     --enable-protocol=file,pipe --enable-demuxer=mov,matroska,apng,image2,image_png_pipe \
     --enable-decoder=h264,hevc,vp8,vp9,mpeg4,aac,mp3,opus,vorbis,png,apng,pcm_s16le,prores,mjpeg \
     --enable-parser=h264,hevc,vp8,vp9,mpeg4video,aac,mpegaudio,opus,vorbis,png,mjpeg \
-    --enable-encoder=libx264,aac,png,wrapped_avframe,pcm_s16le \
+    --enable-encoder=h264_mediacodec,libx264,aac,png,wrapped_avframe,pcm_s16le \
     --enable-muxer=mp4,image2,null --enable-bsf=aac_adtstoasc \
     --enable-filter=scale,crop,pad,setsar,format,fps,trim,setpts,tpad,concat,overlay,colorkey,despill,colorchannelmixer,transpose,hflip,vflip,anullsrc,atrim,asetpts,aresample,aformat,apad,volume,split,asplit,copy,null,anull,color
   make -j"$jobs" ffmpeg
