@@ -149,14 +149,17 @@ class MediaTest {
                         "s16le",
                         "-",
                     )
-                fun crossings(s: Int): Int {
+                // Measure one second inside each segment. Including the edit point
+                // counts AAC transition ringing as extra zero crossings on some encoders.
+                fun crossings(startMs: Int): Int {
+                    val first = 48 * startMs
                     fun negative(i: Int) = audio[2 * i + 1] < 0
-                    return (48000 * s until 48000 * (s + 1)).count {
+                    return (first until first + 48000).count {
                         negative(it) && !negative(it + 1)
                     }
                 }
-                check(abs(crossings(1) - 440) < 5)
-                check(abs(crossings(3) - (if (png) 0 else 880)) < 8) { crossings(3) }
+                check(abs(crossings(1000) - 440) < 5)
+                check(abs(crossings(3500) - (if (png) 0 else 880)) < 8) { crossings(3500) }
                 run("ffmpeg", *Graph.command(job, output, true).toTypedArray())
             }
         } finally {
