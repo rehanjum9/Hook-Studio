@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Studio.init(applicationContext, newTask = savedInstanceState == null && isTaskRoot)
         enableEdgeToEdge()
         if (intent.getBooleanExtra("exports", false)) model.screen.value = 2
         setContent { MaterialTheme(colorScheme = scheme) { StudioApp(model) } }
@@ -70,13 +71,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        Studio.visible.value = true
         if (Studio.ready.value && Studio.state.value.waiting != null) ExportService.start(this)
-    }
-
-    override fun onStop() {
-        Studio.visible.value = false
-        super.onStop()
     }
 }
 

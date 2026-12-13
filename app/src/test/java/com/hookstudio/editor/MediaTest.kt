@@ -79,7 +79,6 @@ class MediaTest {
                             audio = !png,
                         ),
                         "Test",
-                        loop = !png,
                     )
                 val job = Export(clip, p, Options(size = 160, aspect = "1:1"))
                 run("ffmpeg", *Graph.command(job, output).toTypedArray())
@@ -100,8 +99,8 @@ class MediaTest {
                     listOf(
                             "width=160",
                             "height=160",
-                            "nb_frames=330",
-                            "duration=11.000000",
+                            "nb_frames=150",
+                            "duration=5.000000",
                             "codec_name=aac",
                             "codec_name=h264",
                         )
@@ -126,7 +125,7 @@ class MediaTest {
                     (0..2).map { video[(frame * 160 * 160 + pos * 161) * 3 + it].toInt() and 255 }
                 check(pixel(0, 10)[0] > 200)
                 check(pixel(89, 80)[2] > 200)
-                for (i in 90..329) check(pixel(i, 10)[2] > 200 && pixel(i, 10)[0] < 30) {
+                for (i in 90..149) check(pixel(i, 10)[2] > 200 && pixel(i, 10)[0] < 30) {
                     "$i: " + pixel(i, 10)
                 }
                 if (png) {
@@ -134,7 +133,7 @@ class MediaTest {
                         pixel(95, 80)
                     }
                     check(pixel(130, 80)[2] > 200)
-                } else for (i in 90..329) check(pixel(i, 80)[0] > 200) { "$i: " + pixel(i, 80) }
+                } else for (i in 90..149) check(pixel(i, 80)[0] > 200) { "$i: " + pixel(i, 80) }
                 val audio =
                     run(
                         "ffmpeg",
@@ -157,7 +156,7 @@ class MediaTest {
                     }
                 }
                 check(abs(crossings(1) - 440) < 5)
-                check(abs(crossings(6) - (if (png) 0 else 880)) < 8) { crossings(6) }
+                check(abs(crossings(3) - (if (png) 0 else 880)) < 8) { crossings(3) }
                 run("ffmpeg", *Graph.command(job, output, true).toTypedArray())
             }
         } finally {
@@ -210,10 +209,10 @@ class MediaTest {
                         "rawvideo",
                         "-",
                     )
-                check(bytes.size == (count + 8 * rate) * 3) {
+                check(bytes.size == (count + 5 * rate) * 3) {
                     "Wrong frame count at $rate: ${bytes.size/3}"
                 }
-                for (frame in count - 1 until count + 8 * rate) {
+                for (frame in count - 1 until count + 5 * rate) {
                     check(
                         (bytes[frame * 3].toInt() and 255) < 25 &&
                             (bytes[frame * 3 + 2].toInt() and 255) > 200
@@ -236,7 +235,98 @@ class MediaTest {
                         "s16le",
                         "-",
                     )
-                check(audio.size >= 11 * 96000 && audio.all { it.toInt() == 0 })
+                check(audio.size >= 8 * 96000 && audio.all { it.toInt() == 0 })
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun fullPresetAndLastSelectedFrame() {
+        Assume.assumeTrue(System.getenv("MEDIA_TESTS") == "1")
+        val dir = Files.createTempDirectory("boundary").toFile()
+        try {
+            val source = File(dir, "hook.mp4").path
+            val layer = File(dir, "layer.mp4").path
+            val out = File(dir, "out.mp4").path
+            fun make(vararg args: String) =
+                run("ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", *args)
+            // One blue frame immediately before the white post-cut region at 1.1 s.
+            make(
+                "color=red:s=64x64:r=60:d=2,drawbox=c=blue:t=fill:enable='eq(n,65)',drawbox=c=white:t=fill:enable='gte(n,66)'",
+                "-c:v",
+                "libx264",
+                source,
+            )
+            val m = Media(source, "short", 2000, 64, 64, false)
+            val hook = Clip(m).trimStart(200).trimEnd(1100)
+            for (ms in listOf(7000L, 8339L, 9000L, 10000L)) {
+                val sec = ms / 1000.0
+                make(
+                    "color=yellow:s=64x64:r=30:d=$sec,drawbox=c=red:t=fill:enable='gte(t,${sec-.2})'",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=880:duration=$sec",
+                    "-c:v",
+                    "libx264",
+                    "-c:a",
+                    "aac",
+                    layer,
+                )
+                val p = Preset(m.copy(path = layer, ms = ms, audio = true), "full", scale = .5f)
+                val job = Export(hook, p, Options(size = 64, aspect = "1:1", fps = 25))
+                run("ffmpeg", *Graph.command(job, out).toTypedArray())
+                val rgb =
+                    run(
+                        "ffmpeg",
+                        "-loglevel",
+                        "error",
+                        "-i",
+                        out,
+                        "-pix_fmt",
+                        "rgb24",
+                        "-f",
+                        "rawvideo",
+                        "-",
+                    )
+                val frames = 23 + (ms * 25 + 999).toInt() / 1000
+                check(rgb.size == frames * 64 * 64 * 3) { "Duration $ms: ${rgb.size/12288} frames" }
+                for (i in 22 until frames) {
+                    val off = i * 12288
+                    check((rgb[off + 2].toInt() and 255) > 200 && (rgb[off].toInt() and 255) < 25) {
+                        "Lost last selected frame at $i"
+                    }
+                }
+                val center = (frames - 1) * 12288 + 32 * 65 * 3
+                check(
+                    (rgb[center].toInt() and 255) > 200 && (rgb[center + 1].toInt() and 255) < 30
+                ) {
+                    "Missing end of preset"
+                }
+                val audio =
+                    run(
+                        "ffmpeg",
+                        "-loglevel",
+                        "error",
+                        "-i",
+                        out,
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "48000",
+                        "-f",
+                        "s16le",
+                        "-",
+                    )
+                val end = (920 + ms.toInt()) * 96
+                check(
+                    audio.size >= end - 96 &&
+                        audio.sliceArray(end - 9600 until end - 960).any { it.toInt() != 0 }
+                ) {
+                    "Missing preset audio"
+                }
             }
         } finally {
             dir.deleteRecursively()

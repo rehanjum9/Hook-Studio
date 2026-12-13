@@ -50,13 +50,13 @@ jobs:
         run: |
           set -o pipefail
           MEDIA_TESTS=1 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest --stacktrace 2>&1 | tee build.log
-          cp app/build/outputs/apk/debug/app-debug.apk Hook-Studio-v1.0.0-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Hook-Studio-v1.0.0-debug.apk
-          sha256sum Hook-Studio-v1.0.0-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Hook-Studio-v1.1.0-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Hook-Studio-v1.1.0-debug.apk
+          sha256sum Hook-Studio-v1.1.0-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Hook-Studio-APK
-          path: Hook-Studio-v1.0.0-debug.apk
+          path: Hook-Studio-v1.1.0-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()

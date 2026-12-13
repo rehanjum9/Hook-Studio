@@ -28,24 +28,25 @@ data class Media(
 data class Clip(
     val media: Media,
     val start: Long = 0,
-    val length: Int = 4000,
+    val length: Long = media.ms - start,
     val volume: Float = 1f,
     val queued: Boolean = false,
 ) {
     val end
         get() = start + length
 
-    val total
-        get() = length + 8000
+    // Keep both edges independent, even when a short source fits within one step.
+    private val minimum
+        get() = minOf(100L, media.ms)
 
-    fun select(position: Long = start, duration: Int = length): Clip {
-        require(media.ms >= 3000) { "Videos must be at least 3 seconds" }
-        val durationMs =
-            (duration / 100f).roundToInt().coerceIn(30, minOf(60L, media.ms / 100).toInt()) * 100
-        return copy(start = position.coerceIn(0, media.ms - durationMs), length = durationMs)
+    fun trimStart(ms: Long): Clip {
+        val at = ms.coerceIn(0, end - minimum)
+        return copy(start = at, length = end - at)
     }
 
-    fun drag(px: Float, perSecond: Float) = select(start + (1000 * px / perSecond).roundToInt())
+    fun trimEnd(ms: Long) = copy(length = ms.coerceIn(start + minimum, media.ms) - start)
+
+    fun moveTo(ms: Long) = copy(start = ms.coerceIn(0, media.ms - length))
 }
 
 enum class Mode {
@@ -68,7 +69,6 @@ data class Preset(
     val similarity: Float = .32f,
     val softness: Float = .12f,
     val spill: Float = .45f,
-    val loop: Boolean = false,
     val favorite: Boolean = false,
     val created: Long = System.currentTimeMillis(),
     val modified: Long = created,
@@ -77,6 +77,7 @@ data class Preset(
         get() = mode == Mode.Green || (mode == Mode.Auto && media.green && !media.alpha)
 
     fun validate() {
+        require(media.ms > 0) { "Invalid preset duration" }
         require(name.isNotBlank()) { "Name your preset" }
         require(mode != Mode.Transparent || media.alpha) {
             "Use an RGBA animated PNG for transparency"
@@ -86,8 +87,6 @@ data class Preset(
 }
 
 data class Options(
-    val duration: Int = 4000,
-    val remember: Boolean = true,
     val next: Boolean = true,
     val last: Boolean = true,
     val haptic: Boolean = true,
@@ -98,7 +97,6 @@ data class Options(
     val quality: String = "High",
     val prefix: String = "HookStudio",
     val albums: Boolean = false,
-    val background: Boolean = true,
     val retry: Boolean = false,
     val notify: Boolean = false,
     val reduced: Boolean = false,
@@ -150,6 +148,9 @@ data class Export(
     val tries: Int = 0,
     val created: Long = System.currentTimeMillis(),
 ) {
+    val total
+        get() = clip.length + preset.media.ms
+
     val filename
         get() =
             listOf(
@@ -197,9 +198,11 @@ data class Session(
                 ((current + 1 until list.size) + (0 until current)).firstOrNull { !list[it].queued }
                     ?: current
             else current
-        if (next != current && options.remember) list[next] = list[next].select(duration = c.length)
         return copy(clips = list, current = next, jobs = jobs + Export(c, p, options))
     }
+
+    fun freshEditor() =
+        copy(clips = emptyList(), current = 0, selected = if (options.last) selected else "")
 
     fun recover() =
         copy(

@@ -80,7 +80,6 @@ class ExportService : Service() {
                     while (isActive) {
                         val s = Studio.state.value
                         val job = s.waiting ?: break
-                        if (!s.options.background && !Studio.visible.value) break
                         current = job.id
                         ran = true
                         manager.notify(
@@ -138,7 +137,15 @@ class ExportService : Service() {
             if (stopped()) return@supervisorScope
             Studio.persisted(status(Status.Saving))
             val result = withContext(Dispatchers.IO) { publish(job, temp) }
-            Studio.job(id) { it.copy(status = Status.Completed, uri = result.toString()) }
+            val published =
+                Studio.job(id) { it.copy(status = Status.Completed, uri = result.toString()) }
+            // Gallery has already committed this file. Never schedule an automatic
+            // duplicate if only the history write times out.
+            try {
+                Studio.persisted(published)
+            } catch (_: TimeoutCancellationException) {
+                Studio.messages.trySend("Saved to Gallery. Could not update export history.")
+            }
         } catch (e: Exception) {
             if (!stopped()) {
                 if (e is CancellationException && e !is TimeoutCancellationException) {

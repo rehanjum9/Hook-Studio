@@ -59,14 +59,14 @@ class Renderer(context: Context) : RenderEngine {
         }
         suspend fun attempt(name: String?) {
             execute(Graph.command(job, file.path, hardware = name)) {
-                progress((it / (1000f * job.clip.total)).coerceIn(0f, 1f))
+                progress((it / (1000f * job.total)).coerceIn(0f, 1f))
             }
             validate(file, job)
         }
         val codec = hardwareEncoder(job)
         if (codec != null) {
             try {
-                withTimeout(180_000L) { attempt(codec) }
+                withTimeout(maxOf(180_000L, job.total * 3)) { attempt(codec) }
                 return
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
@@ -154,12 +154,11 @@ class Renderer(context: Context) : RenderEngine {
         require(m.w > 0 && m.h > 0 && m.w.toLong() * m.h <= 33554432 && m.ms > 0) {
             "Invalid dimensions or duration"
         }
-        require(overlay || m.ms >= 3000) { "Hook video must be at least 3 seconds" }
         val thumb = File(file.path + ".png")
         frame(file, thumb)
         if (!overlay || m.alpha) return m
         var votes = 0
-        val times = listOf(0L, minOf(8000L, m.ms) / 3, minOf(8000L, m.ms) * 2 / 3)
+        val times = listOf(0L, m.ms / 3, m.ms * 2 / 3)
         for (t in times) {
             val f = if (t == 0L) thumb else File.createTempFile("sample", ".png", cache)
             try {
@@ -206,7 +205,7 @@ class Renderer(context: Context) : RenderEngine {
         val m = metadata(file, file.name)
         check(
             m.audio &&
-                abs(m.ms - job.clip.total) < 100 &&
+                abs(m.ms - job.total) < 100 &&
                 (m.w to m.h) == job.options.dimensions(job.clip.media)
         ) {
             "Incomplete MP4. Check storage or try a different input."

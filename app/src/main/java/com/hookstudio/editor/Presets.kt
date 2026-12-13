@@ -67,7 +67,7 @@ fun Library(s: Session, vm: StudioModel, add: () -> Unit) {
         if (s.presets.isEmpty()) {
             Text("Build your overlay library", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Import a green screen video or an RGBA animated PNG. Each preset plays for 8 seconds over the frozen frame.",
+                "Import a green screen video or an RGBA animated PNG. The last hook frame stays frozen for the full preset.",
                 color = Dim,
                 modifier = Modifier.padding(vertical = 10.dp),
             )
@@ -216,7 +216,7 @@ fun PresetSheet(initial: Preset, vm: StudioModel, opt: Options) {
                         }
                     },
                 ) {
-                    Text(if (busy) "Rendering…" else "Preview 8s")
+                    Text(if (busy) "Rendering…" else "Preview")
                 }
                 Button({
                     try {
@@ -295,29 +295,10 @@ fun PresetSheet(initial: Preset, vm: StudioModel, opt: Options) {
                     singleLine = true,
                 )
                 Text(
-                    "${p.media.ms/1000f}s  •  " +
-                        when {
-                            p.media.ms > 8000 -> "Trim to first 8 seconds"
-                            p.media.ms == 8000L -> "8 second overlay"
-                            else -> "Choose how to fill 8 seconds"
-                        },
+                    "${p.media.ms/1000f}s  •  Full preset over frozen frame",
                     color = Dim,
                     modifier = Modifier.padding(top = 10.dp),
                 )
-                if (p.media.ms < 8000) {
-                    if (p.media.alpha)
-                        Text(
-                            "Hold last frame • reimport a longer animation to replace",
-                            color = Dim,
-                        )
-                    else
-                        Choices(
-                            listOf("Hold last frame", "Loop"),
-                            if (p.loop) "Loop" else "Hold last frame",
-                        ) {
-                            p = p.copy(loop = it == "Loop")
-                        }
-                }
                 Choices(Mode.entries.map { it.name }, p.mode.name) {
                     p = p.copy(mode = Mode.valueOf(it))
                     error = ""

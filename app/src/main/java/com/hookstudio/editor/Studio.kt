@@ -23,11 +23,15 @@ object Studio {
     val ready = MutableStateFlow(false)
     val progress = MutableStateFlow<Pair<String, Float>?>(null)
     val messages = Channel<String>(Channel.UNLIMITED)
-    val visible = MutableStateFlow(false)
+    private var freshOnLoad = false
     private var started = false
 
     @Synchronized
-    fun init(context: Context) {
+    fun init(context: Context, newTask: Boolean = false) {
+        // A foreground export may outlive the activity and keep this process alive.
+        if (newTask) {
+            if (ready.value) edit { it.freshEditor() } else freshOnLoad = true
+        }
         if (started) return
         started = true
         val file = AtomicFile(File(context.filesDir, "studio.json"))
@@ -42,7 +46,17 @@ object Studio {
                     return@launch
                 }
             }
-            ready.value = true
+            synchronized(this@Studio) {
+                if (freshOnLoad) {
+                    val loaded = state.value
+                    val clean = loaded.freshEditor()
+                    if (loaded != clean) {
+                        state.value = clean
+                        changes.trySend(++revision to clean)
+                    }
+                }
+                ready.value = true
+            }
             for ((n, s) in changes) {
                 try {
                     val stream = file.startWrite()
@@ -127,7 +141,8 @@ class StudioModel(app: Application) : AndroidViewModel(app) {
                         if (overlay) draft.value = Preset(media, name.substringBeforeLast('.'))
                         else
                             Studio.edit { s ->
-                                val clip = Clip(media).select(duration = s.options.duration)
+                                ensureActive()
+                                val clip = Clip(media)
                                 s.copy(
                                     clips = s.clips + clip,
                                     current =

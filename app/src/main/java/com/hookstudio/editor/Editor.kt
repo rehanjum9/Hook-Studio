@@ -6,7 +6,6 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,8 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,7 +28,6 @@ import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.io.File
-import kotlin.math.*
 import kotlinx.coroutines.*
 
 private val cache = LruCache<String, Bitmap>(96)
@@ -89,7 +85,13 @@ fun Thumb(media: Media, modifier: Modifier, time: Long = -1) {
 }
 
 @Composable
-fun Playback(path: String, modifier: Modifier, clip: Clip? = null) {
+fun Playback(
+    path: String,
+    modifier: Modifier,
+    clip: Clip? = null,
+    seek: Long? = null,
+    onPosition: (Long) -> Unit = {},
+) {
     val context = LocalContext.current
     val player = remember(path) { ExoPlayer.Builder(context).build() }
     var full by remember { mutableStateOf(false) }
@@ -114,14 +116,15 @@ fun Playback(path: String, modifier: Modifier, clip: Clip? = null) {
         onDispose { player.release() }
     }
     LifecycleResumeEffect(player) { onPauseOrDispose { player.pause() } }
-    LaunchedEffect(player, clip?.start, clip?.length) {
+    LaunchedEffect(player, clip?.start, clip?.length, seek) {
         player.pause()
-        player.seekTo(clip?.start ?: 0)
+        player.seekTo(seek ?: clip?.start ?: 0)
     }
     LaunchedEffect(clip?.volume) { player.volume = clip?.volume ?: 1f }
     LaunchedEffect(player, clip, loop) {
         while (isActive) {
             position = player.currentPosition
+            onPosition(position)
             if (
                 clip != null &&
                     player.playWhenReady &&
@@ -177,89 +180,6 @@ fun Playback(path: String, modifier: Modifier, clip: Clip? = null) {
     Box(modifier) { if (!full) content() }
     if (full)
         Dialog({ full = false }, DialogProperties(usePlatformDefaultWidth = false)) { content() }
-}
-
-@Composable
-fun Timeline(clip: Clip, haptic: Boolean, change: (Clip) -> Unit) {
-    val current by rememberUpdatedState(clip)
-    val feedback = LocalHapticFeedback.current
-    val list = rememberLazyListState()
-    var zoom by remember { mutableFloatStateOf(1f) }
-    val density = LocalDensity.current
-    val cell = with(density) { 48.dp.roundToPx() }
-    val rate = cell * zoom
-    val count = ceil(clip.media.ms * zoom / 1000.0).toInt()
-    fun x() =
-        current.start * rate / 1000f -
-            list.firstVisibleItemIndex * cell -
-            list.firstVisibleItemScrollOffset
-    LaunchedEffect(zoom) {
-        val target = clip.start * rate / 1000f
-        list.scrollToItem((target / cell).toInt(), (target % cell).toInt())
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stamp(clip.start) + " – " + stamp(clip.end),
-            Modifier.weight(1f),
-            color = Gold,
-            fontSize = 12.sp,
-        )
-        TextButton({ zoom = (zoom / 2).coerceAtLeast(.125f) }) { Text("−") }
-        TextButton({ zoom = (zoom * 2).coerceAtMost(4f) }) { Text("+") }
-    }
-    Box(Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp))) {
-        LazyRow(state = list) {
-            items(count) { i ->
-                key(zoom, i) {
-                    Thumb(
-                        clip.media,
-                        Modifier.width(48.dp).fillMaxHeight(),
-                        (i * 1000.0 / zoom).toLong(),
-                    )
-                }
-            }
-        }
-        val width = with(density) { (clip.length * rate / 1000).toDp() }
-        Box(
-            Modifier.offset { IntOffset(x().roundToInt(), 0) }
-                .width(width)
-                .fillMaxHeight()
-                .testTag("Hook selection")
-                .border(3.dp, Gold, RoundedCornerShape(6.dp))
-                .background(Gold.copy(.15f))
-                .pointerInput(rate) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            if (haptic) feedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                    ) { event, dx ->
-                        event.consume()
-                        val right = x() + size.width
-                        if (
-                            (dx > 0 && right > list.layoutInfo.viewportEndOffset - 20) ||
-                                (dx < 0 && x() < 20)
-                        )
-                            list.dispatchRawDelta(dx)
-                        change(current.drag(dx, rate))
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Ⅱ", color = Gold)
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Hook  ${clip.length/1000f}s", fontSize = 13.sp)
-        Slider(
-            clip.length.toFloat(),
-            { change(current.select(duration = it.roundToInt())) },
-            Modifier.weight(1f).padding(horizontal = 10.dp).testTag("Duration"),
-            valueRange = 3000f..6000f,
-            steps = 29,
-            colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold),
-        )
-        Text("Out  ${clip.total/1000f}s", fontSize = 12.sp, color = Dim)
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -319,12 +239,19 @@ fun Editor(s: Session, vm: StudioModel, add: () -> Unit, preset: () -> Unit, que
             }
         }
         key(c.media.path) {
+            var seek by remember { mutableStateOf<Long?>(null) }
+            var playhead by remember { mutableLongStateOf(c.start) }
             Playback(
                 c.media.path,
                 Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)),
                 c,
+                seek,
+                { playhead = it },
             )
-            Timeline(c, s.options.haptic) { v -> vm.changeClip { v } }
+            Timeline(c, s.preset?.media?.ms, playhead, s.options.haptic) { next, target ->
+                seek = target
+                if (next != c) vm.changeClip { next }
+            }
         }
         val row = rememberLazyListState()
         LaunchedEffect(s.selected) {

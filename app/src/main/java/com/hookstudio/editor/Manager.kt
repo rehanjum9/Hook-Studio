@@ -63,7 +63,7 @@ fun Exports(s: Session) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${job.preset.name} • ${job.clip.length/1000f}s → ${job.clip.total/1000f}s",
+                            "${job.preset.name} • ${job.clip.length/1000f}s → ${job.total/1000f}s",
                             color = Dim,
                             fontSize = 13.sp,
                         )
@@ -205,14 +205,6 @@ fun Settings(s: Session, idle: Boolean) {
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Section("Editing")
-        Text("Default hook  ${o.duration/1000f}s")
-        Slider(
-            o.duration.toFloat(),
-            { set(o.copy(duration = (it.toInt() + 50) / 100 * 100)) },
-            valueRange = 3000f..6000f,
-            steps = 29,
-        )
-        Toggle("Remember hook duration", o.remember) { set(o.copy(remember = it)) }
         Toggle("Auto load next clip", o.next) { set(o.copy(next = it)) }
         Toggle("Remember last preset", o.last) { set(o.copy(last = it)) }
         Toggle("Timeline haptics", o.haptic) { set(o.copy(haptic = it)) }
@@ -241,7 +233,6 @@ fun Settings(s: Session, idle: Boolean) {
         Toggle("Try hardware encoding", o.hardware) { set(o.copy(hardware = it)) }
         Toggle("Preset subfolders", o.albums) { set(o.copy(albums = it)) }
         Section("Background processing")
-        Toggle("Start next job when minimized", o.background) { set(o.copy(background = it)) }
         Toggle("Retry failures once", o.retry) { set(o.copy(retry = it)) }
         Toggle("Notify when queue finishes", o.notify) { set(o.copy(notify = it)) }
         Section("Appearance")
@@ -280,7 +271,7 @@ fun Settings(s: Session, idle: Boolean) {
         ) {
             Text("Clear unused imports and previews")
         }
-        Section("Hook Studio  •  1.0.0")
+        Section("Hook Studio  •  1.1.0")
         Text(
             "Select. Create. Export. Repeat.\n\nPrivate and offline. Files stay on this device. Video support depends on Android codecs. Use H.264/AAC MP4 for video and RGBA APNG for animated transparency.\n\nAndroidX and Gson • Apache 2.0\nFFmpeg 7.1.5 and x264 • GPLv2 or later",
             color = Dim,

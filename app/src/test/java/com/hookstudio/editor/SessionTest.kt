@@ -16,23 +16,47 @@ class SessionTest {
         )
 
     @Test
-    fun boundsAndRounding() {
-        assertEquals(3000, c.select(duration = 1200).length)
-        assertEquals(6000, c.select(duration = 9000).length)
-        assertEquals(4400, c.select(duration = 4352).length)
-        assertEquals(3000, Clip(video.copy(ms = 3090)).select().length)
-        assertThrows(IllegalArgumentException::class.java) { Clip(video.copy(ms = 2999)).select() }
+    fun fullImportAndIndependentEdges() {
+        assertEquals(8050L, c.length)
+        assertEquals(1700L, Clip(video.copy(ms = 1700)).length)
+        val cut = c.trimEnd(4700).trimStart(2200)
+        assertEquals(2500L, cut.length)
+        assertEquals(4700L, cut.end)
+        assertEquals(100L, cut.trimStart(9000).length)
+        assertEquals(100L, cut.trimEnd(0).length)
+        assertEquals(8050L, cut.trimEnd(9999).end)
+        assertEquals(0L, cut.moveTo(-5).start)
+        assertEquals(5550L, cut.moveTo(9999).start)
+        assertEquals(10550L, Export(cut, p, Options()).total)
+        assertEquals(8050L, s.copy(clips = listOf(cut, c)).enqueue().clip!!.length)
     }
 
     @Test
-    fun dragAndResize() {
-        assertEquals(1500L, c.drag(72f, 48f).start)
-        assertEquals(0L, c.drag(-40f, 48f).start)
-        val last = c.drag(1200f, 48f)
-        assertEquals(video.ms, last.end)
-        assertEquals(4000, last.length)
-        assertEquals(2050L, last.select(duration = 6000).start)
-        assertEquals(14000, last.select(duration = 6000).total)
+    fun freshEditorLeavesEveryJobAndPresetIntact() {
+        val jobs = Status.entries.map { Export(c, p, s.options, status = it) }
+        val before = s.copy(current = 1, jobs = jobs)
+        val after = before.freshEditor()
+        assertNull(after.clip)
+        assertTrue(after.clips.isEmpty())
+        assertEquals(0, after.current)
+        assertEquals(before.jobs, after.jobs)
+        assertEquals(before.options, after.options)
+        assertEquals(p, after.preset)
+        assertEquals(p, after.waiting!!.preset)
+    }
+
+    @Test
+    fun oldSessionImportsIgnoreRemovedDurationSettings() {
+        val gson = Gson()
+        val json =
+            gson
+                .toJson(s.enqueue())
+                .replace("\"next\":true", "\"remember\":true,\"duration\":3000,\"next\":true")
+                .replace("\"favorite\":false", "\"loop\":true,\"favorite\":false")
+        val old = gson.fromJson(json, Session::class.java).recover().freshEditor()
+        assertEquals(8050L, old.jobs.single().clip.length)
+        assertEquals(p, old.preset)
+        assertNull(old.clip)
     }
 
     @Test

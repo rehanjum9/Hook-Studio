@@ -12,6 +12,6 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <service android:name=".ExportService" android:exported="false" android:foregroundServiceType="mediaProcessing|dataSync"/>
+        <service android:name=".ExportService" android:stopWithTask="false" android:exported="false" android:foregroundServiceType="mediaProcessing|dataSync"/>
     </application>
 </manifest>

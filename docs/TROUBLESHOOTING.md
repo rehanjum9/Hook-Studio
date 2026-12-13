@@ -8,4 +8,4 @@
 
 **Unsupported media.** Try a local SDR MP4 with H.264 and AAC at 30 FPS. Broken timestamps, very large frames and Android decoder incompatibility can cause failures. Reimport from the original if a private copy is damaged. Use Fit to avoid cropping. Try 720p or disable hardware encoding if a device produces bad output.
 
-**Stalled export.** Keep the app open, check queue pause, background settings and free space, and allow notifications. Android can stop foreground work. Reopen the app, check Gallery, then retry interrupted jobs. On Android 8–9 grant storage access. Do not clear app data to free space. Remove old clips, presets and unneeded history, then clear unused imports in Settings. Files newer than a minute are protected.
+**Stalled export.** Keep the app open, check queue pause and free space, and allow notifications. Android can stop foreground work. Reopen the app, check Gallery, then retry interrupted jobs. On Android 8–9 grant storage access. Do not clear app data to free space. Remove old clips, presets and unneeded history, then clear unused imports in Settings. Files newer than a minute are protected.

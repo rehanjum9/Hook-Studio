@@ -45,7 +45,7 @@ class DeviceTest {
                 r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
             Assert.assertTrue(
                 "Movie duration $duration ms",
-                kotlin.math.abs(duration - 12000L) <= 22,
+                kotlin.math.abs(duration - 8000L) <= 22,
             )
         } finally {
             r.release()
@@ -66,7 +66,7 @@ class DeviceTest {
             }
             // AVC may use B-frames. Inspect presentation order, not decode order.
             times.sort()
-            Assert.assertEquals("Video samples", 360, times.size)
+            Assert.assertEquals("Video samples", 240, times.size)
             Assert.assertTrue("Video start ${times.first()} us", times.first() in 0..33334L)
             times.forEachIndexed { i, time ->
                 Assert.assertEquals(
@@ -76,11 +76,11 @@ class DeviceTest {
                     2.0,
                 )
             }
-            Assert.assertEquals("Freeze frame count", 240, times.drop(120).size)
+            Assert.assertEquals("Freeze frame count", 60, times.drop(180).size)
             Assert.assertEquals(
-                "Freeze starts at 4 seconds",
-                4_000_000L,
-                times[120] - times.first(),
+                "Freeze starts at 6 seconds",
+                6_000_000L,
+                times[180] - times.first(),
             )
         } finally {
             extractor.release()
@@ -96,22 +96,45 @@ class DeviceTest {
         val engine = Renderer(ctx)
         val source = engine.inspect(fixture(ctx, "hook.mp4"), "hook", false)
         val layer = engine.inspect(fixture(ctx, "overlay.png"), "layer", true)
-        val job = Export(Clip(source), Preset(layer, "device"), Options(size = 160, aspect = "1:1"))
+        val job =
+            Export(
+                Clip(source).trimEnd(2500),
+                Preset(layer, "device"),
+                Options(size = 480, aspect = "1:1"),
+            )
         try {
-            Studio.edit { Session(jobs = listOf(job)) }
+            Studio.edit {
+                Session(
+                    clips = listOf(job.clip),
+                    presets = listOf(job.preset),
+                    jobs = listOf(job, job.copy(id = uid())),
+                )
+            }
             ExportService.start(ctx)
-            val result =
+            withTimeout(30000) {
+                Studio.state.first { it.jobs.first().status == Status.Processing }
+            }
+            compose.activityRule.scenario.onActivity { it.finishAndRemoveTask() }
+            compose.activityRule.scenario.close()
+            androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use {
+                Assert.assertTrue(Studio.state.value.clips.isEmpty())
+                Assert.assertEquals(job.preset, Studio.state.value.presets.single())
+                Assert.assertEquals(2, Studio.state.value.jobs.size)
+            }
+            val results =
                 withTimeout(120000) {
-                    Studio.state.first { !it.jobs.single().status.pending }.jobs.single()
+                    Studio.state.first { state -> state.jobs.none { it.status.pending } }.jobs
                 }
-            Assert.assertEquals(result.error, Status.Completed, result.status)
-            val uri = Uri.parse(result.uri)
-            try {
-                ctx.contentResolver.openFileDescriptor(uri, "r")!!.use {
-                    Assert.assertTrue(it.statSize > 1000L)
+            for (result in results) {
+                Assert.assertEquals(result.error, Status.Completed, result.status)
+                val uri = Uri.parse(result.uri)
+                try {
+                    ctx.contentResolver.openFileDescriptor(uri, "r")!!.use {
+                        Assert.assertTrue(it.statSize > 1000L)
+                    }
+                } finally {
+                    ctx.contentResolver.delete(uri, null, null)
                 }
-            } finally {
-                ctx.contentResolver.delete(uri, null, null)
             }
         } finally {
             Studio.edit { before }
@@ -138,18 +161,29 @@ class DeviceTest {
                     paused = true,
                 )
             }
+            compose.waitUntil(5000) { Studio.state.value.clip?.length == 6000L }
             compose.onNodeWithTag("Hook selection").performTouchInput {
-                swipe(center, center + androidx.compose.ui.geometry.Offset(85f, 0f), 500)
+                swipe(percentOffset(.98f, .5f), percentOffset(.48f, .5f), 500)
             }
-            compose.waitUntil(5000) { Studio.state.value.clip!!.start > 0 }
-            compose.onNodeWithTag("Duration").performSemanticsAction(
+            compose.waitUntil(5000) { Studio.state.value.clip!!.length in 2300L..3200L }
+            val end = Studio.state.value.clip!!.end
+            compose.onNodeWithTag("Hook selection").performTouchInput {
+                swipe(percentOffset(.02f, .5f), percentOffset(.18f, .5f), 500)
+            }
+            compose.waitUntil(5000) { Studio.state.value.clip!!.start > 0L }
+            val selected = Studio.state.value.clip!!
+            Assert.assertEquals(end, selected.end)
+            compose.onNodeWithTag("Zoom").performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.SetProgress
             ) {
-                it(3500f)
+                it(1f)
             }
+            compose.activityRule.scenario.recreate()
+            Assert.assertEquals(selected, Studio.state.value.clip)
             compose.onNodeWithText("Add to Export Queue").performClick()
             compose.waitUntil(5000) { Studio.state.value.current == 1 }
-            Assert.assertEquals(3500, Studio.state.value.jobs.single().clip.length)
+            Assert.assertEquals(selected, Studio.state.value.jobs.single().clip)
+            Assert.assertEquals(6000L, Studio.state.value.clip!!.length)
             compose.onNodeWithText("Settings").performClick()
             compose.onNodeWithText("720p").performScrollTo().performClick()
             compose.waitUntil(5000) { Studio.state.value.options.size == 720 }
