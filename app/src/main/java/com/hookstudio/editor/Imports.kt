@@ -195,25 +195,25 @@ private val galleryIO = Dispatchers.IO.limitedParallelism(3)
 @Composable
 private fun Cover(video: LocalVideo, modifier: Modifier) {
     val resolver = LocalContext.current.contentResolver
-    val cover by
-        produceState<ImageBitmap?>(null, video.uri) {
-            value =
-                withContext(galleryIO) {
-                    runCatching {
-                            if (Build.VERSION.SDK_INT >= 29)
-                                resolver.loadThumbnail(video.uri, Size(260, 260), null)
-                            else
-                                MediaStore.Video.Thumbnails.getThumbnail(
-                                    resolver,
-                                    ContentUris.parseId(video.uri),
-                                    MediaStore.Video.Thumbnails.MINI_KIND,
-                                    null,
-                                )
-                        }
-                        .getOrNull()
-                        ?.asImageBitmap()
-                }
-        }
+    var cover by remember(video.uri) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(video.uri) {
+        cover =
+            withContext(galleryIO) {
+                runCatching {
+                        if (Build.VERSION.SDK_INT >= 29)
+                            resolver.loadThumbnail(video.uri, Size(260, 260), null)
+                        else
+                            MediaStore.Video.Thumbnails.getThumbnail(
+                                resolver,
+                                ContentUris.parseId(video.uri),
+                                MediaStore.Video.Thumbnails.MINI_KIND,
+                                null,
+                            )
+                    }
+                    .getOrNull()
+                    ?.asImageBitmap()
+            }
+    }
     Box(
         modifier.clip(RoundedCornerShape(8.dp)).background(Panel),
         contentAlignment = Alignment.Center,

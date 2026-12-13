@@ -252,6 +252,19 @@ class DeviceTest {
             compose.waitUntil(5000) { Studio.state.value.clip!!.start > 0L }
             val selected = Studio.state.value.clip!!
             Assert.assertEquals(end, selected.end)
+            compose.onNodeWithTag("Hook selection").performTouchInput {
+                down(0, percentOffset(.4f, .5f))
+                down(1, percentOffset(.6f, .5f))
+                moveTo(0, percentOffset(.25f, .5f))
+                moveTo(1, percentOffset(.75f, .5f))
+                up(1)
+                up(0)
+            }
+            val zoom = compose.onNodeWithTag("Zoom").fetchSemanticsNode().config[
+                androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo
+            ]
+            Assert.assertTrue("Pinch should zoom in", zoom.current > .5f)
+            Assert.assertEquals(selected, Studio.state.value.clip)
             compose.onNodeWithTag("Zoom").performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.SetProgress
             ) {
