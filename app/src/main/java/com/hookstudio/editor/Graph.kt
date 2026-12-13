@@ -63,8 +63,8 @@ object Graph {
             else
             // When downsampling, map the last in-range source frame into the last
             // hook tick, even if its timestamp would round past that tick.
-            "[0:v:0]trim=end=${clip.length/1000.0},setpts='min(PTS,floor(${frames-1}/$fps/TB))'," +
-                    "$fit,setsar=1,tpad=stop_mode=clone:stop=-1,fps=$fps:start_time=0:round=down"
+            "[0:v:0]trim=end=${clip.length/1000.0},setpts='min(PTS,ceil(${frames-1}/$fps/TB))'," +
+                    "$fit,setsar=1,fps=$fps:start_time=0:round=down:eof_action=pass,tpad=stop_mode=clone:stop=$total"
         val (ow, oh) = overlaySize(p, w, h)
         require(ow.toLong() * oh <= 16777216) { "Reduce overlay scale" }
         val graph =
