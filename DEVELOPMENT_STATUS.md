@@ -1,33 +1,31 @@
-# Hook Studio 1.0.0 development status
+# Hook Studio 1.1.0 development status
 
 ## Implemented
 
-1. Android 8+ Kotlin/Compose project with adaptive icon, system splash, Gradle wrapper and separate debug and release workflows.
-2. SAF multi-selection, private copies, one restored working session, ExoPlayer hook playback, thumbnail filmstrip, zoom controls, draggable selection, 0.1 s steps, clip management and volume.
-3. Standalone FFmpeg build for ARM64 and x86-64. Trim before padding, CFR frame count, exact eight-second hold, timed compositing, 48 kHz audio switch and MP4 validation. Hardware AVC when a compatible Android 10+ encoder is advertised, with x264 fallback.
-4. Named presets with search, ordering, favorites, duplication, deletion, preview, alignment, direct manipulation, opacity, volume, green detection and adjustable keying. RGBA APNG provides animated alpha. Short videos support hold or loop. Long layers use the first eight seconds.
-5. Immutable snapshots, serial foreground queue, measured progress, pause, cancel, retry, recovery on reopening, automatic next clip and Gallery save.
-6. Dark four-tab UI, storage management, naming, quality, aspect, haptics and motion controls.
+1. Every video opens fully selected. The active clip keeps its own edit when advancing through a batch. The filmstrip has two yellow trim handles, a playhead, tap seeking, pinch zoom, zoom controls and reset. The old duration limits and settings are removed.
+2. The selected interval excludes the frame at the end timestamp. The last selected frame stays frozen for the duration of the overlay. Preview, progress, output duration, audio and validation use the preset metadata. A static PNG has no timeline and keeps its eight-second default.
+3. Launching a new task after a dismissal clears the Editor list. Resuming the existing task and rotating keep the edit. The separate export snapshots, preset library, settings and history survive. Older sessions can still be read.
+4. Foreground processing and MediaStore publication continue across task dismissal. Pause stops the next job from starting. Android can still stop the process or impose a service timeout. Check Gallery before retrying an interrupted job.
+5. The app works offline on Android 8+ with ARM64 and x86-64 builds. It supports green-screen keying, RGBA animated PNG, overlay positioning and volume, and hardware AVC with x264 fallback.
 
 ## Limits and follow-up
 
-- The physical-device checklist in docs/TESTING.md remains required before production use. No measured throughput, thermal or 60 FPS guarantee. Test multiple real phones, older storage APIs, interrupted Gallery writes, vendor hardware encoders, low space and long queues.
-- One active editing session, English dark theme, button-based timeline zoom, system splash and source-only editor playback. The preset sheet renders a separate low-resolution preview. No full-composition playback before export. Preview and scrub timing depend on device decoding.
-- Video inputs require Android-readable metadata and compatible codecs. No direct WebM alpha or PNG sequence import. Use the documented APNG conversion. No dedicated HDR handling, GPU key shader, custom bitrate, active thermal controller or preset thumbnail regeneration for every key change.
-- Processing stays on-device. It can be slow. Active jobs interrupted by a process kill require manual retry. Review Gallery before retrying if a save was interrupted. File copies may require substantial free space. Debug signing keys from different machines can differ.
-- The release-signing workflow has not been exercised with private credentials. Review native dependencies, GPL source distribution and signing before public distribution.
+- A fresh launch discards any unqueued edits. Source copies stay in private storage until unused imports are cleaned up. Gallery files are separate.
+- Output timing is quantized to video frames. The hook uses the nearest output frame and the last partial preset frame rounds up. AAC encoder delay can affect Android movie metadata.
+- The editor previews the source. The preset sheet renders the overlay separately at reduced resolution. Actual seek responsiveness depends on the phone and codec.
+- Use the physical-device checklist in docs/TESTING.md for ARM64 hardware encoding, Android 15 limits, picker permissions, older storage APIs, interrupted writes, battery restrictions and long queues. No physical device was connected.
+- Separate debug builds may have different signatures. Release signing with private credentials remains untested. Review GPL source and signing requirements before distribution.
 
 ## Verification
 
-Local Linux x86-64, OpenJDK 17, Gradle 8.10.2, SDK 35 and NDK r27c:
+See docs/TESTING.md for the generated media fixtures and Android checks.
 
-- Built both native executables, assembled debug and Android test APKs, verified the debug APK v2 signature and inspected package, API and ABI metadata.
-- Six JVM unit tests plus two generated-media tests passed, zero skipped. FFmpeg 7.1.5 host checks cover real MP4 frames, audio, green key, animated partial alpha, 24/25/30/60 fps and a variable-rate input. The new VFR test exposed a final clone with duration zero at 25 fps. Setting explicit CFR output fixed the duration.
-- Local lint finished with zero errors and 14 warnings (dependency versions, backup rules, API resource qualifier, storage estimates and Compose offset optimization).
-- No local KVM or connected Android device. No physical device tests run.
+Local Linux x86-64 with OpenJDK 17, Gradle 8.10.2, SDK 35 and FFmpeg 7.1.5 passed all seven session tests and three generated-media tests. Both the debug and instrumentation APKs assembled successfully. Verified APK v2 signing, version code 2 and the two packaged native executables. Offline lint had zero errors and five warnings related to backup policy, SDK qualifiers, storage estimates and Compose offsets.
 
-[GitHub Actions run 49000519044](https://github.com/rehanjum9/Hook-Studio/actions/runs/49000519044) built revision 507b9e9. The workflow verified the v2 APK signature before upload. All three Android 12 x86-64 emulator tests passed. These covered the packaged binary and 360 video timestamps, timeline drag and duration, paused queue advance, a settings change and a foreground export to MediaStore. A previous test observed 12,021 ms at the container level for the 12-second fixture. The updated check accounts for one AAC packet of padding while independently verifying every video timestamp. The workspace was denied HTTP access to the artifact blob, so the uploaded ZIP was not independently downloaded here.
+The media tests cover 7, 8.339, 9 and 10 second video presets, a two-second animated PNG, a one-frame color marker at the cut, keyed video, audio switching and variable-rate inputs. A 60 fps source converted to 25 fps exposed a stall with unbounded padding. The renderer now converts frame rate before a bounded hold. Audio checks sample a full second inside the preset to avoid measuring the AAC splice itself.
 
-[Download the debug ZIP](https://github.com/rehanjum9/Hook-Studio/actions/runs/49000519044/artifacts/16627802178) while signed in. The SHA-256 of the extracted APK reported by the runner is `df71720eed801f7d1f88f05641ab392633817a2870add3c9f01a089e69f3d456`. If expired, run Android APK again. Future debug builds have their own checksum.
+[GitHub Actions run 49138889075](https://github.com/rehanjum9/Hook-Studio/actions/runs/49138889075) built revision a21b2d2, verified the APK v2 signature and passed all three Android 12 x86-64 emulator tests. One test dismissed the task during the first of two queued exports, reopened an empty editor with its preset and jobs intact, and verified two readable MediaStore files. Other tests exercised both trim handles, zoom, activity recreation, next-clip selection, settings, native rendering and 240 video timestamps. No physical phone or local emulator was used.
 
-Next, use the physical device checklist with the real picker and representative media. Verify Android 15 service limits, ARM64 hardware acceleration, background interruption and queue recovery, and profile large batches. Upgrade deprecated GitHub Action versions on a tested branch before the older runtimes are retired.
+[Debug APK ZIP](https://github.com/rehanjum9/Hook-Studio/actions/runs/49138889075/artifacts/16686289320) · [Native source](https://github.com/rehanjum9/Hook-Studio/actions/runs/49138889075/artifacts/16686825738) · [Emulator reports](https://github.com/rehanjum9/Hook-Studio/actions/runs/49138889075/artifacts/16686293925)
+
+The runner reported SHA-256 `ffd90e33c65faa53a1ee88e0d6c6257064fb14473bbaeb3a7ff73030a527996b` for Hook-Studio-v1.1.0-debug.apk before upload. Artifacts require GitHub sign-in and expire. Use the manual workflow to rebuild if needed.
