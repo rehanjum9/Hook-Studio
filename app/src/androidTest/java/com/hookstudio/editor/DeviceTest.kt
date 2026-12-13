@@ -129,6 +129,12 @@ class DeviceTest {
                 Assert.assertEquals(result.error, Status.Completed, result.status)
                 val uri = Uri.parse(result.uri)
                 try {
+                    Assert.assertTrue(
+                        "Published video missing from device folders",
+                        listDeviceVideos(ctx.contentResolver).any {
+                            it.uri.lastPathSegment == uri.lastPathSegment && it.album.isNotBlank()
+                        },
+                    )
                     ctx.contentResolver.openFileDescriptor(uri, "r")!!.use {
                         Assert.assertTrue(it.statSize > 1000L)
                     }
@@ -139,6 +145,79 @@ class DeviceTest {
         } finally {
             Studio.edit { before }
         }
+    }
+
+    @Test
+    fun chooseFrameRepositionAndRender() {
+        compose.waitUntil(10000) { Studio.ready.value }
+        val before = Studio.state.value
+        val ctx = compose.activity
+        val engine = Renderer(ctx)
+        val m = runBlocking { engine.inspect(fixture(ctx, "hook.mp4"), "hook", false) }
+        val p = runBlocking {
+            Preset(engine.inspect(fixture(ctx, "overlay.png"), "layer", true), "Overlay")
+        }
+        val opts = Options(size = 160, aspect = "1:1", hardware = false)
+        val clip = Clip(m).trimStart(1000).trimEnd(3000)
+        val times = runBlocking { frameTimes(clip) }
+        Assert.assertEquals(60, times.size)
+        Assert.assertTrue(times.first() >= 1000000L && times.last() < 3000000L)
+        try {
+            Studio.edit {
+                Session(clips = listOf(clip), presets = listOf(p), selected = p.id, options = opts)
+            }
+            compose.onNodeWithTag("Freeze").performClick()
+            compose.waitUntil(15000) {
+                compose
+                    .onAllNodes(hasContentDescription("Previous frame") and isEnabled())
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Previous frame").performClick()
+            compose.onNodeWithTag("Frame selection").performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.SetProgress
+            ) {
+                it(12f)
+            }
+            compose.onNodeWithTag("Frame zoom").performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.SetProgress
+            ) {
+                it(1.5f)
+            }
+            compose.onNodeWithContentDescription("Move frame up").performClick()
+            compose.waitUntil(20000) {
+                compose
+                    .onAllNodes(hasText("Apply") and isEnabled())
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            compose.onNodeWithText("Apply").performClick()
+            compose.waitUntil(5000) { Studio.state.value.clip?.freeze != null }
+            val edited = Studio.state.value.clip!!
+            val freeze = edited.freeze!!
+            Assert.assertEquals(times[12], freeze.timeUs)
+            Assert.assertEquals(1.5f, freeze.zoom, .01f)
+            Assert.assertTrue(freeze.y < 0)
+            Assert.assertEquals(clip, edited.copy(freeze = null))
+            runBlocking {
+                engine.render(Export(edited, p, opts), File(ctx.cacheDir, "frame.mp4")) {}
+            }
+            compose.onNodeWithTag("Freeze").performClick()
+            compose.onNodeWithText("Auto last").performClick()
+            compose.onNodeWithText("Apply").performClick()
+            compose.waitUntil(5000) { Studio.state.value.clip == clip }
+        } finally {
+            Studio.edit { before }
+        }
+    }
+
+    @Test
+    fun chooseImportSource() {
+        compose.waitUntil(10000) { Studio.ready.value }
+        compose.onNodeWithContentDescription("Import videos").performClick()
+        compose.onNodeWithText("Photos & Gallery").assertIsDisplayed()
+        compose.onNodeWithText("Device folders").assertIsDisplayed()
+        compose.onNodeWithText("Files").assertIsDisplayed()
     }
 
     @Test

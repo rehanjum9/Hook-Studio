@@ -5,6 +5,50 @@ import kotlin.math.roundToLong
 
 // Kept Android-free so the exact argument list can be tested on a host FFmpeg.
 object Graph {
+    // A frame chosen in the editor is decoded with the same accurate input seek for
+    // the still preview and export. Allow for time-base rounding at a sample boundary.
+    fun stillInput(media: Media, frame: Freeze) =
+        listOf(
+            "-threads",
+            "2",
+            "-ss",
+            "${(frame.timeUs - 100).coerceAtLeast(0)}us",
+            "-i",
+            media.path,
+        )
+
+    data class Placement(val left: Int, val top: Int, val width: Int, val height: Int)
+
+    fun placement(m: Media, opt: Options, f: Freeze): Placement {
+        val (w, h) = opt.dimensions(m)
+        val sx = w.toDouble() / m.w
+        val sy = h.toDouble() / m.h
+        val scale =
+            (if (opt.fit == "Fit") minOf(sx, sy) else maxOf(sx, sy)) * f.zoom.coerceIn(.5f, 3f)
+        fun even(d: Double) = (d / 2).roundToInt() * 2
+        val width = even(m.w * scale).coerceAtLeast(2)
+        val height = even(m.h * scale).coerceAtLeast(2)
+        fun edge(canvas: Int, side: Int, offset: Float) =
+            even((canvas - side) * .5 + canvas * offset.toDouble()).coerceIn(2 - side, canvas - 2)
+        return Placement(edge(w, width, f.x), edge(h, height, f.y), width, height)
+    }
+
+    // Crop the visible region before enlarging it, bounding intermediate allocation
+    // even when a landscape still fills a portrait canvas at maximum zoom.
+    fun stillFilter(m: Media, opt: Options, f: Freeze): String {
+        val (w, h) = opt.dimensions(m)
+        val (x, y, sw, sh) = placement(m, opt, f)
+        val left = maxOf(0, x)
+        val top = maxOf(0, y)
+        val width = minOf(w, x + sw) - left
+        val height = minOf(h, y + sh) - top
+        val cw = maxOf(1, (width.toDouble() * m.w / sw).roundToInt())
+        val ch = maxOf(1, (height.toDouble() * m.h / sh).roundToInt())
+        val cx = ((left - x).toDouble() * m.w / sw).roundToInt().coerceIn(0, m.w - cw)
+        val cy = ((top - y).toDouble() * m.h / sh).roundToInt().coerceIn(0, m.h - ch)
+        return "crop=$cw:$ch:$cx:$cy:exact=1,scale=$width:$height,format=yuv420p,pad=$w:$h:$left:$top:black,setsar=1"
+    }
+
     fun overlaySize(p: Preset, w: Int, h: Int): Pair<Int, Int> {
         val factor = minOf(w.toDouble() / p.media.w, h.toDouble() / p.media.h) * p.scale
         return maxOf(2, (factor * p.media.w).roundToInt()) to
@@ -67,9 +111,20 @@ object Graph {
                     "$fit,setsar=1,fps=$fps:start_time=0:round=down:eof_action=pass,tpad=stop_mode=clone:stop=$total"
         val (ow, oh) = overlaySize(p, w, h)
         require(ow.toLong() * oh <= 16777216) { "Reduce overlay scale" }
-        val graph =
-            mutableListOf(
-                "$base,trim=end_frame=$total,setpts=N,format=yuv420p[bg]",
+        val graph = mutableListOf<String>()
+        val frame = clip.freeze?.takeUnless { preview }
+        val baseFilter = "$base,trim=end_frame=$total,setpts=N,format=yuv420p"
+        if (frame != null) {
+            require(frame.timeUs in clip.start * 1000 until clip.end * 1000)
+            args += stillInput(clip.media, frame)
+            graph += "$baseFilter[moving]"
+            graph +=
+                "[2:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,${stillFilter(clip.media,opt,frame)}[still]"
+            graph +=
+                "[moving][still]overlay=enable='gte(n,$frames)':eof_action=repeat:shortest=0[bg]"
+        } else graph += "$baseFilter[bg]"
+        graph +=
+            listOf(
                 "[$overlay:v:0]trim=duration=$tailSeconds,setpts=PTS-STARTPTS,format=rgba${key(p)},scale=$ow:$oh,setsar=1," +
                     "colorchannelmixer=aa=${p.opacity},format=yuva420p,setpts=PTS+round($sec/TB)[fg]",
                 "[bg][fg]overlay=x=(W-w)*${p.x}:y=(H-h)*${p.y}:enable='gte(n,$frames)':eof_action=repeat:shortest=0,format=yuv420p[v]",

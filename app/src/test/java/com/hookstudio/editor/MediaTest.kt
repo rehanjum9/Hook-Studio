@@ -154,13 +154,69 @@ class MediaTest {
                 fun crossings(startMs: Int): Int {
                     val first = 48 * startMs
                     fun negative(i: Int) = audio[2 * i + 1] < 0
-                    return (first until first + 48000).count {
-                        negative(it) && !negative(it + 1)
-                    }
+                    return (first until first + 48000).count { negative(it) && !negative(it + 1) }
                 }
                 check(abs(crossings(1000) - 440) < 5)
                 check(abs(crossings(3500) - (if (png) 0 else 880)) < 8) { crossings(3500) }
                 run("ffmpeg", *Graph.command(job, output, true).toTypedArray())
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun customStillOnlyReframesTheHold() {
+        Assume.assumeTrue(System.getenv("MEDIA_TESTS") == "1")
+        val dir = Files.createTempDirectory("still").toFile()
+        try {
+            val input = File(dir, "input.mp4").path
+            val out = File(dir, "out.mp4").path
+            // Only sample 13 is red. Choose this exact B-frame, leaving the blue hook intact.
+            run(
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=blue:s=128x128:r=30:d=2,drawbox=c=red:t=fill:enable='eq(n,13)'",
+                "-c:v",
+                "libx264",
+                input,
+            )
+            val media = Media(input, "sample", 2000, 128, 128, false)
+            val layer = Preset(media, "small", scale = .25f)
+            val frame = Freeze(433333, 1.25f, .25f, -.375f)
+            val job =
+                Export(
+                    Clip(media, 200, 1000, freeze = frame),
+                    layer,
+                    Options(size = 128, aspect = "1:1"),
+                )
+            run("ffmpeg", *Graph.command(job, out).toTypedArray())
+            val rgb =
+                run(
+                    "ffmpeg",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    out,
+                    "-pix_fmt",
+                    "rgb24",
+                    "-f",
+                    "rawvideo",
+                    "-",
+                )
+            check(rgb.size == 90 * 128 * 128 * 3)
+            fun pixel(n: Int, x: Int, y: Int): List<Int> =
+                (0..2).map { rgb[((n * 128 + y) * 128 + x) * 3 + it].toInt() and 255 }
+            check(pixel(29, 4, 116)[2] > 200)
+            for (n in 30..89) {
+                check(pixel(n, 32, 32)[0] > 200) { "Wrong selected frame $n " + pixel(n, 32, 32) }
+                check(pixel(n, 4, 32).all { it < 30 })
+                check(pixel(n, 32, 116).all { it < 30 })
+                if (n != 43) check(pixel(n, 64, 64)[2] > 200) { "Preset shifted with still at $n" }
             }
         } finally {
             dir.deleteRecursively()

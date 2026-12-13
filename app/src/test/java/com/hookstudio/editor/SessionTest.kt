@@ -16,6 +16,24 @@ class SessionTest {
         )
 
     @Test
+    fun frameSelectionSurvivesQueueAndValidTrims() {
+        val frame = Freeze(2500000L, 1.4f, .1f, -.23f)
+        val chosen = c.copy(freeze = frame)
+        assertEquals(frame, chosen.trimStart(2500).freeze)
+        assertEquals(frame, chosen.trimEnd(2501).freeze)
+        assertNull(chosen.trimEnd(2500).freeze)
+        assertNull(chosen.trimStart(2501).freeze)
+        assertNull(chosen.trimEnd(3000).moveTo(4000).freeze)
+        val job = s.copy(clips = listOf(chosen)).enqueue().freshEditor()
+        val gson = Gson()
+        assertEquals(
+            frame,
+            gson.fromJson(gson.toJson(job), Session::class.java).jobs.single().clip.freeze,
+        )
+        assertNull(gson.fromJson(gson.toJson(c), Clip::class.java).freeze)
+    }
+
+    @Test
     fun fullImportAndIndependentEdges() {
         assertEquals(8050L, c.length)
         assertEquals(1700L, Clip(video.copy(ms = 1700)).length)

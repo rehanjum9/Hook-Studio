@@ -271,7 +271,7 @@ fun Settings(s: Session, idle: Boolean) {
         ) {
             Text("Clear unused imports and previews")
         }
-        Section("Hook Studio  •  1.1.0")
+        Section("Hook Studio  •  1.2.0")
         Text(
             "Select. Create. Export. Repeat.\n\nPrivate and offline. Files stay on this device. Video support depends on Android codecs. Use H.264/AAC MP4 for video and RGBA APNG for animated transparency.\n\nAndroidX and Gson • Apache 2.0\nFFmpeg 7.1.5 and x264 • GPLv2 or later",
             color = Dim,

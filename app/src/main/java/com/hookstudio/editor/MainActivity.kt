@@ -84,11 +84,7 @@ fun StudioApp(vm: StudioModel) {
     val draft by vm.draft.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
-    val add = rememberLauncherForActivityResult(OpenMultipleDocuments()) { vm.import(it, false) }
-    val overlay =
-        rememberLauncherForActivityResult(OpenDocument()) {
-            it?.let { vm.import(listOf(it), true) }
-        }
+    val browse = rememberImports(vm)
     fun enqueue() {
         val now = Studio.state.value
         if (now.clip == null || now.preset == null) return
@@ -119,10 +115,8 @@ fun StudioApp(vm: StudioModel) {
             permission.launch(permissionName)
         } else enqueue()
     }
-    val import: () -> Unit = { if (importing.isEmpty()) add.launch(arrayOf("video/*")) }
-    val preset: () -> Unit = {
-        if (importing.isEmpty()) overlay.launch(arrayOf("video/*", "image/png", "image/apng"))
-    }
+    val import: () -> Unit = { if (importing.isEmpty()) browse(false) }
+    val preset: () -> Unit = { if (importing.isEmpty()) browse(true) }
     LaunchedEffect(Unit) {
         Studio.ready.first { it }
         if (Studio.state.value.waiting != null) ExportService.start(context)

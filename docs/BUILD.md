@@ -1,6 +1,6 @@
 # Build and delivery
 
-A phone only needs GitHub in a browser. In Actions select **Android APK**, then **Run workflow** on main, or open an existing push run. The initial native compile takes several minutes. Open the run summary and download **Hook-Studio-APK**. Extract and install **Hook-Studio-v1.1.0-debug.apk**. If the mobile site hides Artifacts, request desktop mode. You need read access and a signed-in account. A manual run also runs device tests after uploading the APK. Read logs and reports before relying on a build.
+A phone only needs GitHub in a browser. In Actions select **Android APK**, then **Run workflow** on main, or open an existing push run. The initial native compile takes several minutes. Open the run summary and download **Hook-Studio-APK**. Extract and install **Hook-Studio-v1.2.0-debug.apk**. If the mobile site hides Artifacts, request desktop mode. You need read access and a signed-in account. A manual run also runs device tests after uploading the APK. Read logs and reports before relying on a build.
 
 For local development use Linux x86-64, JDK 17, curl, make, pkg-config, standard archive utilities and Android command-line tools. Install FFmpeg with libx264 and ffprobe for host tests. Set ANDROID_HOME and accept Android SDK licenses. From the root:
 

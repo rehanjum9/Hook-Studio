@@ -1,5 +1,7 @@
 package com.hookstudio.editor
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -16,6 +18,8 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
 import kotlin.math.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private enum class Drag {
     Start,
@@ -31,6 +35,8 @@ fun Timeline(
     presetMs: Long?,
     playhead: Long,
     haptic: Boolean,
+    reduced: Boolean,
+    onFreeze: () -> Unit,
     change: (Clip, Long) -> Unit,
 ) {
     val current by rememberUpdatedState(clip)
@@ -48,61 +54,74 @@ fun Timeline(
         offset = (offset + pivot * (before - after) - pan * after).coerceIn(0f, duration - after)
     }
 
-    Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "Hook  ${clip.length/1000f}s",
-            color = Gold,
-            fontSize = 14.sp,
-            modifier = Modifier.weight(1f),
-        )
-        if (presetMs != null)
-            Text("Out  ${(clip.length + presetMs)/1000f}s", color = Dim, fontSize = 12.sp)
+    val scope = rememberCoroutineScope()
+    var motion by remember { mutableStateOf<Job?>(null) }
+    fun focus(): Float {
+        val pivot = (playhead - offset) / visible
+        return if (pivot in 0f..1f) pivot else .5f
+    }
+    fun step(delta: Float) {
+        motion?.cancel()
+        val pivot = focus()
+        val from = log2(zoom)
+        val to = (from + delta).coerceIn(0f, log2(maxZoom))
+        if (reduced) scale(2f.pow(to), pivot)
+        else
+            motion =
+                scope.launch {
+                    animate(from, to, animationSpec = tween(180)) { level, _ ->
+                        scale(2f.pow(level), pivot)
+                    }
+                }
+    }
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stamp(clip.start) + " – " + stamp(clip.end),
+                color = Dim,
+                fontSize = 11.sp,
+                maxLines = 1,
+            )
+            Text(
+                "Hook  ${clip.length/1000f}s" +
+                    (presetMs?.let { "  •  Out ${(clip.length+it)/1000f}s" } ?: ""),
+                color = Gold,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+        }
+        TextButton(onFreeze, modifier = Modifier.testTag("Freeze")) {
+            Text(if (clip.freeze == null) "Freeze frame" else "Frame ✓", fontSize = 13.sp)
+        }
         TextButton({
+            motion?.cancel()
             scale(1f, 0f)
             update(Clip(clip.media, volume = clip.volume, queued = clip.queued), 0L)
         }) {
-            Text("Reset")
+            Text("Reset", fontSize = 13.sp, color = Dim)
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().height(64.dp).testTag("Hook selection")) {
         val density = LocalDensity.current
-        val grip = with(density) { 16.dp.toPx() }
+        val grip = with(density) { 19.dp.toPx() }
         val width = (constraints.maxWidth - 2 * grip).coerceAtLeast(1f)
         fun x(time: Long) = grip + (time - offset) * width / visible
         val left = x(clip.start)
         val right = x(clip.end)
-        // Quantize thumbnail requests, keeping a stable set while pinching or panning.
-        val columns = max(1, (width / (grip * 2.6f)).roundToInt())
-        val level = 2f.pow(floor(log2(zoom)))
-        val period = duration / (columns * level)
-        val tile = width * period / visible
-        val first = floor(offset / period).toInt()
-        val last = ceil((offset + visible) / period).toInt() - 1
+        val columns = max(1, (width / (grip * 2.3f)).roundToInt())
         Box(
             Modifier.fillMaxSize()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 19.dp)
                 .clip(RoundedCornerShape(5.dp))
                 .background(Panel)
         ) {
-            for (i in first..last) {
-                val at = (i * period).toLong().coerceIn(0L, duration - 1)
-                key(at, i) {
-                    Thumb(
-                        clip.media,
-                        Modifier.offset {
-                                IntOffset(((i * period - offset) * width / visible).roundToInt(), 0)
-                            }
-                            .requiredWidth(with(density) { (tile + 1).toDp() })
-                            .fillMaxHeight(),
-                        at,
-                    )
-                }
-            }
+            Filmstrip(clip.media, columns, offset, visible)
         }
         Canvas(
             Modifier.fillMaxSize().pointerInput(duration, width, haptic) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    motion?.cancel()
                     val origin = current
                     val initialOffset = offset
                     val span = duration / zoom
@@ -114,10 +133,10 @@ fun Timeline(
                     val endDist = abs(downX - (end + grip / 2))
                     var drag =
                         when {
-                            min(startDist, endDist) <= grip * 1.55f &&
+                            min(startDist, endDist) <= grip * 1.75f &&
                                 startDist < endDist &&
                                 start >= grip - 1 -> Drag.Start
-                            endDist <= grip * 1.55f && end <= width + grip + 1 -> Drag.End
+                            endDist <= grip * 1.75f && end <= width + grip + 1 -> Drag.End
                             downX in start..end && end - start < width - 1 -> Drag.Move
                             else -> Drag.Scroll
                         }
@@ -128,7 +147,7 @@ fun Timeline(
                         if (touches.size > 1) {
                             drag = Drag.Pinch
                             val center = event.calculateCentroid(useCurrent = false)
-                            if (center != Offset.Unspecified) {
+                            if (center != Offset.Unspecified && center.x.isFinite()) {
                                 scale(
                                     zoom * event.calculateZoom(),
                                     ((center.x - grip) / width).coerceIn(0f, 1f),
@@ -197,15 +216,23 @@ fun Timeline(
                 rect(Color.White, cursor - stroke / 2, cursor + stroke / 2)
         }
     }
-    Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stamp(clip.start) + " – " + stamp(clip.end), color = Dim, fontSize = 11.sp)
-        IconButton({ scale(zoom / 2, .5f) }) { Text("−", fontSize = 20.sp) }
+    Row(Modifier.height(50.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ step(-1f) }) { Text("−", fontSize = 23.sp) }
         Slider(
             log2(zoom),
-            { scale(2f.pow(it), .5f) },
+            {
+                motion?.cancel()
+                scale(2f.pow(it), focus())
+            },
             Modifier.weight(1f).testTag("Zoom"),
             valueRange = 0f..log2(maxZoom),
         )
-        IconButton({ scale(zoom * 2, .5f) }) { Text("+", fontSize = 20.sp) }
+        IconButton({ step(1f) }) { Text("+", fontSize = 23.sp) }
+        Text(
+            "${(zoom*10).roundToInt()/10f}×",
+            color = Dim,
+            fontSize = 12.sp,
+            modifier = Modifier.widthIn(min = 40.dp),
+        )
     }
 }

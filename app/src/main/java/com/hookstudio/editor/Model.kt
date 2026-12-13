@@ -25,12 +25,16 @@ data class Media(
     val green: Boolean = false,
 )
 
+// Position is measured in output widths/heights relative to the canvas centre.
+data class Freeze(val timeUs: Long, val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f)
+
 data class Clip(
     val media: Media,
     val start: Long = 0,
     val length: Long = media.ms - start,
     val volume: Float = 1f,
     val queued: Boolean = false,
+    val freeze: Freeze? = null,
 ) {
     val end
         get() = start + length
@@ -39,14 +43,21 @@ data class Clip(
     private val minimum
         get() = minOf(100L, media.ms)
 
+    private fun range(from: Long, to: Long) =
+        copy(
+            start = from,
+            length = to - from,
+            freeze = freeze?.takeIf { it.timeUs in from * 1000 until to * 1000 },
+        )
+
     fun trimStart(ms: Long): Clip {
         val at = ms.coerceIn(0, end - minimum)
-        return copy(start = at, length = end - at)
+        return range(at, end)
     }
 
-    fun trimEnd(ms: Long) = copy(length = ms.coerceIn(start + minimum, media.ms) - start)
+    fun trimEnd(ms: Long) = range(start, ms.coerceIn(start + minimum, media.ms))
 
-    fun moveTo(ms: Long) = copy(start = ms.coerceIn(0, media.ms - length))
+    fun moveTo(ms: Long) = ms.coerceIn(0, media.ms - length).let { range(it, it + length) }
 }
 
 enum class Mode {

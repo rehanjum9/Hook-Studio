@@ -2,7 +2,6 @@ package com.hookstudio.editor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.*
@@ -35,41 +34,14 @@ private val cache = LruCache<String, Bitmap>(96)
 private val thumbnails = Dispatchers.IO.limitedParallelism(2)
 
 @Composable
-fun Thumb(media: Media, modifier: Modifier, time: Long = -1) {
-    val key = media.path + ":" + time
+fun Thumb(media: Media, modifier: Modifier) {
+    val key = media.path
     var bitmap by remember(key) { mutableStateOf(cache.get(key)) }
     LaunchedEffect(key) {
         bitmap =
             withContext(thumbnails) {
                 cache.get(key)
-                    ?: runCatching {
-                            if (time < 0) BitmapFactory.decodeFile(media.path + ".png")
-                            else
-                                MediaMetadataRetriever().let { r ->
-                                    try {
-                                        r.setDataSource(media.path)
-                                        if (android.os.Build.VERSION.SDK_INT >= 27)
-                                            r.getScaledFrameAtTime(
-                                                time * 1000,
-                                                MediaMetadataRetriever.OPTION_CLOSEST,
-                                                128,
-                                                160,
-                                            )
-                                        else
-                                            r.getFrameAtTime(
-                                                    time * 1000,
-                                                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                                                )
-                                                ?.let {
-                                                    Bitmap.createScaledBitmap(it, 108, 128, true)
-                                                }
-                                    } finally {
-                                        r.release()
-                                    }
-                                }
-                        }
-                        .getOrNull()
-                        ?.also { cache.put(key, it) }
+                    ?: BitmapFactory.decodeFile(media.path + ".png")?.also { cache.put(key, it) }
             }
     }
     Box(modifier.background(Panel)) {
@@ -91,6 +63,7 @@ fun Playback(
     clip: Clip? = null,
     seek: Long? = null,
     onPosition: (Long) -> Unit = {},
+    paused: Boolean = false,
 ) {
     val context = LocalContext.current
     val player = remember(path) { ExoPlayer.Builder(context).build() }
@@ -115,6 +88,7 @@ fun Playback(
         player.prepare()
         onDispose { player.release() }
     }
+    LaunchedEffect(paused) { if (paused) player.pause() }
     LifecycleResumeEffect(player) { onPauseOrDispose { player.pause() } }
     LaunchedEffect(player, clip?.start, clip?.length, seek) {
         player.pause()
@@ -241,14 +215,28 @@ fun Editor(s: Session, vm: StudioModel, add: () -> Unit, preset: () -> Unit, que
         key(c.media.path) {
             var seek by remember { mutableStateOf<Long?>(null) }
             var playhead by remember { mutableLongStateOf(c.start) }
+            var framing by remember { mutableStateOf(false) }
+            if (framing)
+                FreezeEditor(c, s.preset, s.options, vm.engine, { framing = false }) { frame ->
+                    vm.changeClip { it.copy(freeze = frame) }
+                    framing = false
+                }
             Playback(
                 c.media.path,
                 Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)),
                 c,
                 seek,
                 { playhead = it },
+                paused = framing,
             )
-            Timeline(c, s.preset?.media?.ms, playhead, s.options.haptic) { next, target ->
+            Timeline(
+                c,
+                s.preset?.media?.ms,
+                playhead,
+                s.options.haptic,
+                s.options.reduced,
+                { framing = true },
+            ) { next, target ->
                 seek = target
                 if (next != c) vm.changeClip { next }
             }

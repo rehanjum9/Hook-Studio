@@ -110,6 +110,31 @@ class Renderer(context: Context) : RenderEngine {
         execute(Graph.command(sample, file.path, true))
     }
 
+    suspend fun still(media: Media, timeUs: Long) =
+        withContext(Dispatchers.IO) {
+            val temp = File.createTempFile("still", ".png", cache)
+            try {
+                execute(
+                    listOf("-nostdin", "-loglevel", "error", "-y") +
+                        Graph.stillInput(media, Freeze(timeUs)) +
+                        listOf(
+                            "-frames:v",
+                            "1",
+                            "-vf",
+                            "scale=800:800:force_original_aspect_ratio=decrease,format=rgba",
+                            "-threads",
+                            "1",
+                            "-update",
+                            "1",
+                            temp.path,
+                        )
+                )
+                requireNotNull(BitmapFactory.decodeFile(temp.path)) { "Frame unavailable" }
+            } finally {
+                temp.delete()
+            }
+        }
+
     suspend fun poster(p: Preset): android.graphics.Bitmap {
         val temp = File.createTempFile("key", ".png", cache)
         try {

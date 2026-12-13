@@ -34,13 +34,13 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/studio.jks"' EXIT
           printf %s "$STORE" | base64 --decode > "$RUNNER_TEMP/studio.jks"
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$signer" sign --ks "$RUNNER_TEMP/studio.jks" --ks-pass env:PASS --ks-key-alias "$ALIAS_NAME" --key-pass env:KEY --out Hook-Studio-v1.1.0.apk aligned.apk
-          "$signer" verify Hook-Studio-v1.1.0.apk
+          "$signer" sign --ks "$RUNNER_TEMP/studio.jks" --ks-pass env:PASS --ks-key-alias "$ALIAS_NAME" --key-pass env:KEY --out Hook-Studio-v1.2.0.apk aligned.apk
+          "$signer" verify Hook-Studio-v1.2.0.apk
       - uses: actions/upload-artifact@v4
         with:
           name: signed-release
           path: |
-            Hook-Studio-v1.1.0.apk
+            Hook-Studio-v1.2.0.apk
             build/native/*.tar.*
             scripts/native.sh
             app/src/main/assets/licenses/
